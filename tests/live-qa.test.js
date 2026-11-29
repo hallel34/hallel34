@@ -61,7 +61,7 @@ describe('F5: yield and ROI are two different definitions', () => {
     expect(y.why).not.toBe(r.why);
     expect(y.family.why).not.toBe(r.family.why);
     expect(y.short).toMatch(/כמה נכס מכניס בשנה/);
-    expect(r.short).toMatch(/מהכסף שלכם עצמכם/);
+    expect(r.short).toMatch(/מהכסף ששמתם מהכיס/); // v0.5.1: yearly figure from the cash flow, named תשואה על הכסף שהשקעתם מהכיס
   });
 });
 

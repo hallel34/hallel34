@@ -448,7 +448,7 @@
     "ranks": [
       {
         "rank": 1,
-        "title": "בעל/ת מונית",
+        "title": "נהג/ת מנוסה",
         "salary": 9800,
         "savings": 7000,
         "perChild": 500,
@@ -491,7 +491,7 @@
       },
       {
         "rank": 2,
-        "title": "מנהל/ת תחנה",
+        "title": "מנהל/ת צוות נהגים",
         "salary": 12000,
         "savings": 8000,
         "perChild": 600,
@@ -534,7 +534,7 @@
       },
       {
         "rank": 3,
-        "title": "בעל/ת צי מוניות",
+        "title": "מנהל/ת צי רכבים",
         "salary": 14500,
         "savings": 9000,
         "perChild": 700,
@@ -1021,7 +1021,7 @@
     "ranks": [
       {
         "rank": 1,
-        "title": "רב-סמל/ת",
+        "title": "שוטר/ת מנוסה",
         "salary": 13000,
         "savings": 9000,
         "perChild": 650,
@@ -1065,7 +1065,7 @@
       },
       {
         "rank": 2,
-        "title": "מפקח/ת",
+        "title": "ראש/ת צוות",
         "salary": 17000,
         "savings": 11000,
         "perChild": 800,
@@ -1109,7 +1109,7 @@
       },
       {
         "rank": 3,
-        "title": "מפקד/ת תחנה",
+        "title": "ראש/ת יחידה",
         "salary": 20000,
         "savings": 12000,
         "perChild": 950,

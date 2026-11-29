@@ -560,6 +560,9 @@
 .career-chip { position: relative; display: inline-flex; align-items: center; gap: 4px; block-size: 48px; min-inline-size: 48px; max-inline-size: 112px; padding-inline: 6px 8px; border-radius: 24px; border: 1px solid var(--border); color: var(--text); font: inherit; font-size: .75rem; font-weight: 700; cursor: pointer; touch-action: manipulation; }
 @media (min-width: 390px) { .career-chip { max-inline-size: 120px; } }
 .career-chip .prof-bust, .career-chip img { inline-size: 36px; block-size: 36px; border-radius: 50%; flex: none; }
+.career-chip.is-none { gap: 6px; padding-inline: 10px 12px; }
+.career-chip.is-none .career-entry-ico { display: grid; place-items: center; inline-size: 32px; block-size: 32px; border-radius: 50%; background: var(--glass-chip); color: var(--sel-gold); flex: none; }
+.career-chip.is-none .career-chip-label { color: var(--text); }
 .career-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
 .career-chip.is-open .career-chip-label, .career-chip.is-bonus .career-chip-label { color: var(--text-muted); }
 .career-chip.is-warn .career-chip-label { padding: 3px 6px; border-radius: 14px; background: var(--amber-fill); color: var(--amber-ink); }

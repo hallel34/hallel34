@@ -77,7 +77,7 @@ function pruneLearnPlugin() {
  */
 const LAZY_GROUPS = {
   challenge: ['create.button', 'board.title', 'resume', 'resumeInfo'],
-  career: ['seniority', 'plural', 'weekday', 'chipWait', 'untilDay'],
+  career: ['seniority', 'plural', 'weekday', 'chipWait', 'untilDay', 'homeEntry'],
   profile: ['current'],
   achievement: [],
   promotion: [],

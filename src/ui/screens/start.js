@@ -16,20 +16,27 @@ import { openDictionary } from '../learn.js';
 import { setLearnMode } from '../../learn/context.js';
 import { haptic, animate, cssMs } from '../fx.js';
 import { motionOK } from '../prefs.js';
-import { currentState, isMultiplayer } from '../../engine/index.js';
+import { currentState, isMultiplayer, boardTurn } from '../../engine/index.js';
 import emblem1x from '../../assets/brand/maxifox-emblem-1x.webp';
 import emblem2x from '../../assets/brand/maxifox-emblem-2x.webp';
 import { openHomeMore, moreAriaLabel } from './home-more.js';
 import { hasBadge } from '../../learn/store.js';
 import { FIRST_ASSET_BADGE } from '../../engine/first-asset.js';
 
+/** "תור 3" / "סיבוב 3 מתוך 12": the same number the board shows (boardTurn), so a saved game and its board never disagree. */
+export const turnLabel = (m) => (m.roundCap ? t('game.roundOf', { turn: boardTurn(m), cap: m.roundCap }) : t('game.turn', { turn: boardTurn(m) }));
+
 export const resumeInfo = (m) => (isMultiplayer(m)
   ? (Math.max(...m.players.map((p) => p.state.turn)) < 1
     ? t('menu.resumeInfoFresh', { n: m.players.length })
-    : t('menu.resumeInfoMulti', { n: m.players.length, turn: Math.max(...m.players.map((p) => p.state.turn)) }))
+    : m.roundCap
+      ? `${t('menu.resumeInfoFresh', { n: m.players.length })} · ${turnLabel(m)}`
+      : t('menu.resumeInfoMulti', { n: m.players.length, turn: boardTurn(m) }))
   : (currentState(m).turn < 1
     ? t('menu.resumeInfoNew', { profession: currentState(m).profession.title })
-    : t('menu.resumeInfo', { turn: currentState(m).turn, profession: currentState(m).profession.title })));
+    : m.roundCap
+      ? `${currentState(m).profession.title} · ${turnLabel(m)}`
+      : t('menu.resumeInfo', { turn: boardTurn(m), profession: currentState(m).profession.title })));
 
 
 /** The sentence of the warning state: "ותק: נשארו 3 ימים". */
@@ -84,6 +91,12 @@ export function createStart({ save, mode: initialMode, gamesPlayed = 0, daily = 
   // 0.5.0: with a profile, its chip takes the games chip's slot. Redesign phase A: the games count is no longer a chip: it is a badge on the
   // 'עוד' button (only when > 0 and there is no career chip) and a row of the 'עוד' sheet, which also holds the glossary and the family board.
   const careerChip = career?.profile && onProfile ? chipEl(career, onProfile) : null;
+  // v0.5.1: the career is visible BEFORE a profile exists, so a new player discovers progression: the same glass chip, the 'קריירה' label, the same
+  // route (the career flow opens its short intro and the profile form). Hidden only where the app offers no career route.
+  const careerEntry = !careerChip && onProfile ? h('button', {
+    type: 'button', class: 'career-chip glass is-none', 'data-action': 'profile', 'data-career-state': 'none', 'aria-label': t('career.homeEntry.aria'),
+    onClick: () => { haptic('tap'); onProfile(); },
+  }, h('span', { class: 'career-entry-ico', 'aria-hidden': 'true' }, icon('rank2', { size: 22, width: 2.2 })), h('span', { class: 'career-chip-label' }, t('career.homeEntry.label'))) : null;
   const moreBtn = h('button', {
     type: 'button', class: 'more-btn', 'data-action': 'more', 'aria-haspopup': 'dialog', 'aria-label': moreAriaLabel({ hasBoard: !!onBoard, gamesPlayed }),
     onClick: () => { haptic('tap'); setLearnMode(mode); openHomeMore({ gamesPlayed, onDictionary: () => openDictionary(), onBoard }); },
@@ -93,7 +106,7 @@ export function createStart({ save, mode: initialMode, gamesPlayed = 0, daily = 
     h('div', { class: 'topbar-actions' },
       iconButton('gear', t('menu.settings'), () => openSettings({ version: __APP_VERSION__, mode }), 'icon-btn-glass top-btn'),
       iconButton('help', t('menu.howTo'), () => openHowTo({ mode }), 'icon-btn-glass top-btn')),
-    careerChip,
+    careerChip ?? careerEntry,
     moreBtn);
   topbar.querySelectorAll('.top-btn')[0].dataset.action = 'settings';
   topbar.querySelectorAll('.top-btn')[1].dataset.action = 'help';

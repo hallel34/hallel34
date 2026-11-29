@@ -187,8 +187,8 @@ describe('glossary examples are recomputed from the data', () => {
     expect(c.drop).toBe(c.ELMprice - c.ELMafterRainyWinter);
   });
 
-  it('no concept uses the ROI term except roi; payback is called תקופת החזר', () => {
-    expect(glossary.concepts.filter((c) => c.term === 'החזר השקעה').map((c) => c.id)).toEqual(['roi']);
+  it('no concept uses the ROI term (v0.5.1: תשואה על הכסף שהשקעתם מהכיס) except roi; payback is called תקופת החזר', () => {
+    expect(glossary.concepts.filter((c) => c.term === 'תשואה על הכסף שהשקעתם מהכיס').map((c) => c.id)).toEqual(['roi']);
     expect(concept('payback').term).toBe('תקופת החזר');
   });
 });

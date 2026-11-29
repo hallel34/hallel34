@@ -30,7 +30,7 @@ import { createFoxGuide } from './fox-guide.js';
 import { tileFamily, tileIcon, tileLabel, tileLabelChip, ensureTileSprite, boardTile } from './tiles.js';
 import { openLegend } from './legend.js';
 import { createLearnFlow } from './learn-flow.js';
-import { loanTerms, loanRateNow, loanStep, seesCoins, currentPlayer as playerNow } from '../engine/index.js';
+import { loanTerms, loanRateNow, loanStep, seesCoins, currentPlayer as playerNow, boardTurn } from '../engine/index.js';
 import { setLearnHooks, clearLearnHooks } from './learn.js';
 import { setLearnMode } from '../learn/context.js';
 import { feedbackForChange, feedbackForEvent } from '../learn/feedback.js';
@@ -638,12 +638,12 @@ export function createPlay({ engine, match: initialMatch, nav, store: rawStore, 
     const turnText = state.turn ? t('game.turn', { turn: state.turn }) : t('game.yourTurn');
     // hot-seat: the number of the turn being played (the next one until the player has rolled)
     // v0.4 short mode: the HUD counts rounds against the cap ("סיבוב X מתוך 12") for every seat, single player too
-    const roundNow = match.roundCap ? Math.min(match.roundCap, state.turn > match.turnMark ? state.turn : state.turn + 1) : null;
+    const roundNow = match.roundCap ? boardTurn(match) : null;
     if (multi) {
       profEl.textContent = state.profession.title;
       turnEl.textContent = match.roundCap
         ? `· ${t('game.roundOf', { turn: roundNow, cap: match.roundCap })}`
-        : `· ${t('game.turnShort', { turn: state.turn > match.turnMark ? state.turn : state.turn + 1 })}`;
+        : `· ${t('game.turnShort', { turn: boardTurn(match) })}`;
     } else turnEl.textContent = isDaily ? (state.turn ? t('daily.turnOf', { turn: state.turn, cap: state.daily.turnCap }) : t('game.yourTurn')) : match.roundCap ? t('game.roundOf', { turn: roundNow, cap: match.roundCap }) : turnText;
     refreshRerollBtn();
     if (famHud) famHud.refresh(state, { goal: goalLineVisible(tutorialDevice()) });

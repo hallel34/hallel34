@@ -102,6 +102,19 @@ export function setCurrentState(m, state) {
   return next;
 }
 
+/**
+ * The turn / round number the BOARD shows for the current player, one source for the HUD, the home "resume" line and the overwrite dialog (they used to
+ * disagree by one: a saved game with 1 turn played says "round 2 of 12" on the board, because the next roll is round 2).
+ *  - short game (roundCap) and hot-seat: the number of the turn being played (the next one until the player has rolled), capped at roundCap
+ *  - single player, standard length: the turns played so far (the board shows "התור שלכם" at 0)
+ */
+export function boardTurn(m) {
+  const s = currentState(m);
+  const next = s.turn > m.turnMark ? s.turn : s.turn + 1;
+  if (m.roundCap) return Math.min(m.roundCap, next);
+  return m.players.length > 1 ? next : s.turn;
+}
+
 /** Applies an engine action to the current player: act(match, (s) => engine.roll(s)). */
 export function act(m, fn) {
   if (m.status !== 'playing') fail('match is over');

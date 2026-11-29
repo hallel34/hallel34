@@ -66,6 +66,7 @@ export function createPick({ engine, mode, onBack, onGo, player = null, junior =
         cur < MAX_RANK ? h('p', { class: 'rank-note', id: 'rank-note' }, t('career.xp.toNext', { left: tp('career.plural.xp', need - xp), nextTitle: rankTitle(id, cur + 1) })) : h('p', { class: 'rank-note', id: 'rank-note' }, t('career.xp.top')),
         cur < MAX_RANK ? xpBar(Math.round((100 * xp) / need), { lg: true, label: t('career.xp.progressAria', { have: xp, need, nextTitle: rankTitle(id, cur + 1) }) }) : null,
         h('p', { class: 'rank-note' }, `${t('career.intro.harder')}${sel < cur ? ` ${t('career.pick.lowerXp')}` : ''}`),
+        h('p', { class: 'rank-note', 'data-illustrative': '' }, t('career.pick.illustrative')),
         promoId === id ? h('div', { class: 'banner banner-info' }, icon('promoWeek', { size: 20, width: 2 }), h('span', null, t('career.promoWeek.banner', { profession: p0.title }))) : null);
     };
     function renderSheet() {
