@@ -369,7 +369,8 @@ describe('bank loans', () => {
     // the same player who must pay an expense can still borrow (no deadlock)
     const hit = withState(full, { cash: 0, pending: { kind: 'expense', card: expense, amount: 1500 } });
     expect(maxLoan(hit)).toBeGreaterThan(0);
-    expect(maxLoan(withState(full, { pending: { kind: 'shortfall' } }))).toBeGreaterThan(0);
+    expect(maxLoan(withState(full, { cash: -2500, pending: { kind: 'shortfall' } }))).toBe(3000);
+    expect(maxLoan(hit)).toBe(2000); // v0.5.1: only what is missing (1,500 -> 2,000), never the whole cash-flow room
     // repaying frees room under the cap again
     const id = full.liabilities.find((l) => l.kind === 'loan').id;
     expect(maxLoan(e.repayLoan(full, id, 5000))).toBe(5000);

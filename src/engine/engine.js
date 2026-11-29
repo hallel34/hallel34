@@ -464,7 +464,7 @@ export function createEngine(data, { validate = true, drawScheme = V2_DRAW_SCHEM
     if (shortfallAmount(d) > 0) {
       // Game over: negative cash flow + no cash + loan limit reached
       // (full mode: and nothing left to sell).
-      if (monthlyCashFlow(d) < 0 && maxLoan(d) === 0 && !canSell(d)) {
+      if (monthlyCashFlow(d) < 0 && loanLimits(d).flowMax === 0 && !canSell(d)) {
         d.status = 'lost'; d.phase = 'ended';
         d.events.push({ type: 'gameOver' });
         return;
@@ -694,7 +694,7 @@ export function createEngine(data, { validate = true, drawScheme = V2_DRAW_SCHEM
     const step = loanStep(d);
     const loan = fx.loan === 'down' ? Math.ceil(down / step) * step : (fx.loan ?? 0);
     if (loan > 0) {
-      const lim = loanLimits(d, { forced: !!card.expenseLoan, gain: buys.reduce((a, x) => a + x.monthlyCashFlow, 0) });
+      const lim = loanLimits(d, { forced: !!card.expenseLoan, gain: buys.reduce((a, x) => a + x.monthlyCashFlow, 0), need: loan });
       if (loan > lim.max) return lim.netBinds ? 'net' : 'loan';
       d.seq += 1;
       const rate = loanRateNow(d);

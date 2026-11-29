@@ -190,7 +190,19 @@ export function familyNetLimit(s, { forced = false, gain = null } = {}) {
   return Math.max(0, Math.floor(room / (step * loanRateNow(s)) + 1e-9) * step);
 }
 
-export function loanLimits(s, { forced: forcedLoan = false, gain = null } = {}) {
+/**
+ * The money a forced loan has to bring in right now (v0.5.1, owner 2026-11-29): an expense still to pay = its amount minus the cash in hand, a shortfall =
+ * the negative cash. `need` (an expense decision card's fixed loan) is taken as it is. 0 when nothing is owed.
+ */
+export function forcedLoanNeed(s, need = null) {
+  if (need != null) return Math.max(0, need);
+  const p = s.pending;
+  if (p?.kind === 'expense') return Math.max(0, p.amount - s.cash);
+  if (p?.kind === 'shortfall') return Math.max(0, -s.cash);
+  return 0;
+}
+
+export function loanLimits(s, { forced: forcedLoan = false, gain = null, need = null } = {}) {
   const floor = -s.profession.salary * LOAN_LIMIT_SALARY_PCT;
   const room = monthlyCashFlow(s) - floor; // payment budget
   const LOAN_STEP = loanStep(s); // eslint-disable-line no-shadow
@@ -205,8 +217,13 @@ export function loanLimits(s, { forced: forcedLoan = false, gain = null } = {}) 
   // from, but the largest loan the player can actually take in total is 105,000): one number for the screen and for the engine.
   const capAmount = capOn ? Math.floor((s.profession.salary * LOAN_CAP_SALARIES) / LOAN_STEP) * LOAN_STEP : null;
   const byCap = capOn ? Math.floor((capAmount - bankLoanPrincipal(s)) / LOAN_STEP) * LOAN_STEP : Infinity;
-  const max = Math.max(0, Math.min(byFlow, byCap));
-  return { byFlow, byCap, capAmount, capSalaries: capOn ? LOAN_CAP_SALARIES : null, capBinds: capOn && byCap < byFlow, max, netBinds: byNet < byFlowRaw && byNet <= byCap };
+  // `flowMax` = the cash-flow rule's own limit, unchanged: the game-over rule ("negative cash flow + no cash + loan limit reached") still reads it.
+  const flowMax = Math.max(0, Math.min(byFlow, byCap));
+  // v0.5.1: a loan that covers an expense / shortfall / forced card is offered for exactly what is MISSING, rounded up to the loan step (a shortfall of
+  // 2,500 offers 3,000), not for the whole cash-flow room. The buy path is unchanged.
+  // It never exceeds the cash-flow limit (`flowMax`), so the game can never be more lenient than before: win/loss rules stay as they were.
+  const max = forced ? Math.min(flowMax, Math.max(0, Math.ceil(forcedLoanNeed(s, forcedLoan ? need : null) / LOAN_STEP - 1e-9)) * LOAN_STEP) : flowMax;
+  return { byFlow, byCap, capAmount, capSalaries: capOn ? LOAN_CAP_SALARIES : null, capBinds: capOn && byCap < byFlow, max, flowMax, forced, netBinds: byNet < byFlowRaw && byNet <= byCap };
 }
 
 /** Largest new loan (multiple of LOAN_STEP) allowed; 0 when limit reached. */
