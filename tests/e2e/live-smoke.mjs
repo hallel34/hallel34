@@ -259,9 +259,9 @@ async function main() {
       check(!/חופש כלכלי!/.test(info.title) && /נגמרו הסיבובים/.test(info.title), `F3: a rounds-over end does not announce freedom ("${info.title}")`);
       check(/עוד לא הגעתם לחופש/.test(info.tagline), `F3: the text says freedom is not reached yet ("${info.tagline}")`);
       check(end.rolls === 12 && turnsShown === 12, `a 12-round game is exactly 12 rolls and 12 turns on the end screen (${end.rolls} rolls, ${turnsShown} turns)`);
-      check(!info.career && !info.prompt, 'F1 (current behaviour): a rounds-over end shows no career block and no profile prompt');
+      check(info.career && info.prompt, 'F1 (v0.5.1): a rounds-over end is a finished game: it shows the career block and the quiet profile prompt (no profile yet)');
       const career0 = await stored(p, 'career');
-      check(career0 === null, 'F1 (current behaviour): a rounds-over end writes nothing to the career store');
+      check(career0 === null, 'F1: with no profile a rounds-over end writes nothing to the career store (the prompt only offers to create one)');
       await p.locator('[data-action="report"]').click();
       await p.waitForSelector('.rep');
       const rep = await p.locator('.rep').innerText();
