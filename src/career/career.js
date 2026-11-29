@@ -14,7 +14,7 @@
 import { dayKey, weekNumber } from '../daily/calendar.js';
 import { chipView, isProtectedAge, promoWeekProfession } from './lite.js';
 import {
-  AGE_BANDS, CAREER_PROTECTED_AGE, MAX_RANK, XP_WIN, XP_LOSS, XP_ACHIEVEMENT, XP_LOWER_RANK_SHARE, PROMO_WEEK_XP_MULTIPLIER, RANK_XP_NEEDED,
+  AGE_BANDS, CAREER_PROTECTED_AGE, MAX_RANK, XP_WIN, XP_LOSS, XP_ROUNDS_OVER, XP_DAILY_WIN, XP_DAILY_FINISH, XP_DAILY_GIVEUP, CAREER_FLAGS, XP_ACHIEVEMENT, XP_LOWER_RANK_SHARE, PROMO_WEEK_XP_MULTIPLIER, RANK_XP_NEEDED,
   SENIORITY_RESET_AFTER, SENIORITY_DROP_AFTER, CAREER_MAX_WEEK_JUMP, MAX_PROFILES,
   PROFILE_NAME_MAX, CAREER_WARN_FROM_WEEKDAY, CAREER_DEADLINE_WEEKDAY,
 } from '../engine/config.js';
@@ -43,8 +43,8 @@ export function standing(profile, professionId) {
  * XP a finished game pays: XP_WIN for a win, XP_LOSS otherwise; a game started below the profession's current rank pays
  * XP_LOWER_RANK_SHARE of it (so easy games cannot be farmed); the promotion week's profession pays PROMO_WEEK_XP_MULTIPLIER times.
  */
-export function gameXp({ won, gameRank = 0, careerRank = 0, doubled = false }) {
-  let xp = won ? XP_WIN : XP_LOSS;
+export function gameXp({ won, roundsOver = false, gameRank = 0, careerRank = 0, doubled = false }) {
+  let xp = roundsOver ? XP_ROUNDS_OVER : won ? XP_WIN : XP_LOSS; // a rounds-over end is flat: never the win bonus
   if (gameRank < careerRank) xp = Math.floor(xp * XP_LOWER_RANK_SHARE);
   return doubled ? xp * PROMO_WEEK_XP_MULTIPLIER : xp;
 }
@@ -84,6 +84,7 @@ export function parseProfile(raw) {
     ranks, peak,
     lastPlayWeek: week(raw.lastPlayWeek), settledWeek: week(raw.settledWeek),
     lastPlayDate: isKey(raw.lastPlayDate) ? raw.lastPlayDate : null, // the day of the last finished game (the profile's week strip)
+    lastDailyXp: isKey(raw.lastDailyXp) ? raw.lastDailyXp : null, // v0.5.1: the day the daily challenge last paid XP (once per day per profile)
     lastGame: typeof raw.lastGame === 'string' ? raw.lastGame.slice(0, 64) : null, // the id of the last credited game: a game is credited once
     missed: clampInt(raw.missed, 0, 99),
     dropped: raw.dropped === true, // a rank drop was applied and no game finished since: nothing more can be lost (one drop per return)
@@ -197,6 +198,7 @@ export function syncSeniority(profile, today) {
     if (w === profile.lastPlayWeek) { missed = 0; continue; } // a game was finished in this week
     if (w < profile.lastPlayWeek) continue; // before the last play (already settled by an earlier sync)
     if (guarded) { waited += 1; continue; } // the career waits
+    if (!CAREER_FLAGS.demotion) continue; // pilot: a week without a game changes nothing (no reset, no drop, no count)
     missed += 1;
     if (dropped) continue; // one drop per return: until a game is finished nothing more is reset or dropped
     if (missed >= SENIORITY_DROP_AFTER) {
@@ -237,10 +239,14 @@ export function seniorityView(profile, today) {
  * A finished game's record, from its final state (null for anything that does not count: the daily challenge, a practice mission,
  * a game that is still playing). Only a win or a game over counts (quitting from the menu never reaches an end state).
  */
-export function recordOf(state, { mission = false } = {}) {
-  if (!state || mission || state.daily || (state.status !== 'won' && state.status !== 'lost')) return null;
+export function recordOf(state, { mission = false, roundsOver = false } = {}) {
+  if (!state || mission || state.daily) return null;
+  // a short game that ran out of rounds: the MATCH ends ('won' + shortFinish) while the player's own state stays 'playing'. It is not a win and not a
+  // game over, but it is a finished game: it keeps the week and pays XP_ROUNDS_OVER (v0.5.1; before it, recordOf returned null for it)
+  const over = roundsOver && state.status === 'playing';
+  if (!over && state.status !== 'won' && state.status !== 'lost') return null;
   return {
-    professionId: state.profession.id, rank: state.rank ?? 0, won: state.status === 'won', mode: state.mode, junior: !!state.junior,
+    professionId: state.profession.id, rank: state.rank ?? 0, won: !over && state.status === 'won', roundsOver: over, mode: state.mode, junior: !!state.junior,
     challenge: !!state.challenge, turns: state.turn,
   };
 }
@@ -266,7 +272,7 @@ export function awardGame(profile, record, { today, earned = [], professionIds =
   let p = { ...synced.profile, lastPlayWeek: Math.max(synced.profile.lastPlayWeek ?? week, week), missed: 0, dropped: false, games: synced.profile.games + 1, lastPlayDate: today };
   const doubled = promoWeekProfession(week, professionIds) === record.professionId;
   const careerRank = standing(p, record.professionId).rank;
-  const game = gameXp({ won: record.won, gameRank: record.rank, careerRank, doubled });
+  const game = gameXp({ won: record.won, roundsOver: !!record.roundsOver, gameRank: record.rank, careerRank, doubled });
   const fresh = earned.filter((id) => !(id in p.achievements));
   const achievements = fresh.length * XP_ACHIEVEMENT * (doubled ? PROMO_WEEK_XP_MULTIPLIER : 1);
   const { ranks, ups } = bump(p.ranks, record.professionId, game + achievements);
@@ -276,6 +282,26 @@ export function awardGame(profile, record, { today, earned = [], professionIds =
   for (const id of fresh) ach[id] = today;
   p = { ...p, ranks, peak, achievements: ach };
   return { profile: p, events: synced.events, xp: { game, achievements, doubled }, rankUps: ups, firstOfWeek: synced.profile.lastPlayWeek !== week };
+}
+
+// ---------- the daily challenge (v0.5.1) ----------
+/** XP of a finished daily by its outcome ('won' | 'failed' | 'gaveUp'): 10 / 5 / 0. */
+export const dailyXp = (outcome) => (outcome === 'won' ? XP_DAILY_WIN : outcome === 'gaveUp' ? XP_DAILY_GIVEUP : XP_DAILY_FINISH);
+
+/**
+ * Credits today's daily to a profile, once per day: XP into `professionId` (the day's profession) and the week counts as ACTIVE. A give-up (פרישה) pays
+ * nothing and does not count as a completed week. Returns { profile, xp, rankUps, credited } (credited false = nothing changed: already paid today, or a give-up).
+ */
+export function awardDaily(profile, { outcome, professionId, today }) {
+  const synced = syncSeniority(profile, today);
+  const xp = dailyXp(outcome);
+  if (outcome === 'gaveUp' || xp <= 0 || synced.profile.lastDailyXp === today) return { profile: synced.profile, events: synced.events, xp: 0, rankUps: [], credited: false };
+  const week = effectiveWeek(synced.profile, today);
+  const { ranks, ups } = bump(synced.profile.ranks, professionId, xp);
+  const peak = { ...synced.profile.peak };
+  for (const u of ups) peak[u.professionId] = Math.max(peak[u.professionId] ?? 0, u.to);
+  const p = { ...synced.profile, ranks, peak, lastDailyXp: today, lastPlayWeek: Math.max(synced.profile.lastPlayWeek ?? week, week), missed: 0, dropped: false, lastPlayDate: today };
+  return { profile: p, events: synced.events, xp, rankUps: ups, credited: true };
 }
 
 /** Credits achievements earned outside a game's end (a rank-based one, found after the XP landed): their XP goes to `professionId`. */

@@ -182,6 +182,18 @@ export const CAREER_PROTECTED_AGE = JUNIOR_AGE;
 /** XP of a finished game. A win gives more than a loss; both give XP (a loss counts for seniority too, decision 2026-11-11). */
 export const XP_WIN = 30;
 export const XP_LOSS = 10;
+/** v0.5.1 (owner 2026-11-29): a short game that ends by its round cap (not a win) pays this flat XP and counts as an active week; no win bonus. */
+export const XP_ROUNDS_OVER = 10;
+/** v0.5.1: the daily challenge pays XP once per day per profile: a success, a finish without success, and a give-up (פרישה) pays nothing. */
+export const XP_DAILY_WIN = 10;
+export const XP_DAILY_FINISH = 5;
+export const XP_DAILY_GIVEUP = 0;
+/**
+ * v0.5.1 pilot safety (owner 2026-11-29): NO demotion and no loss of progress because of absence. The seniority code (reset after a missed week, a rank
+ * drop after two) is kept behind this flag, default OFF for the pilot; with it off no missed week changes a rank or XP, the home chip never warns,
+ * and no screen mentions losing progress. Turn it on only after a product, educator and Families-policy decision.
+ */
+export const CAREER_FLAGS = { demotion: false }; // an object so a test (or a future remote switch) can flip it; production reads it, never writes it
 /** XP of an achievement, once per profile, paid into the profession of the game that earned it. */
 export const XP_ACHIEVEMENT = 20;
 /** A game below the profession's current rank pays this share of the game XP (achievements are paid in full). */

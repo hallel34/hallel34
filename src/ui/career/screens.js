@@ -10,7 +10,7 @@ import { foxImg } from '../fox.js';
 import { haptic, animate, countUp } from '../fx.js';
 import { motionOK } from '../prefs.js';
 import { ck, t, tp } from './copy.js';
-import { AGE_BANDS, MAX_RANK, MAX_PROFILES, NAME_MAX, RANK_XP_NEEDED, XP_ACHIEVEMENT, CAREER_DEADLINE_WEEKDAY } from '../../engine/config.js';
+import { AGE_BANDS, MAX_RANK, MAX_PROFILES, NAME_MAX, RANK_XP_NEEDED, XP_ACHIEVEMENT, CAREER_DEADLINE_WEEKDAY, CAREER_FLAGS } from '../../engine/config.js';
 import { weekNumber, weekDay, addDays, weekStartKey, shortDate } from '../../daily/calendar.js';
 import { chipView, isProtectedAge } from '../../career/lite.js';
 import { ACHIEVEMENTS, achievementById, suitsGame } from '../../career/achievements.js';
@@ -142,8 +142,9 @@ export function createProfileScreen({ engine, career, profile, today, onBack, on
       h('div', { class: 'cr-sen-top' }, icon(view.state === 'warn' ? 'seniorityDue' : 'seniority', { size: 20, width: 2 }), h('b', null, t('career.seniority.label')),
         h('span', { class: `cr-status${view.state === 'warn' ? ' is-warn' : ''}` }, view.state === 'warn' ? t('career.seniority.chipWarn', { days: tp('career.plural.daysLeft', view.days, { day: dayWord() }) }) : view.state === 'kept' ? t('profile.keptWeek') : view.state === 'bonus' ? t('career.seniority.chipBonusStatus') : t('career.seniority.chipOpen'))),
       strip,
-      h('p', { class: 'cr-body' }, [t('career.rules.keep'), t('career.rules.whatCounts'), t('career.rules.week1'), t('career.rules.week2'), t('career.rules.floor')].join(' ')),
-      h('p', { class: 'cr-note' }, t('career.rules.gameRule')));
+      // pilot (CAREER_FLAGS off): only what counts; the reset / drop rules are not shown because nothing can be lost
+      h('p', { class: 'cr-body' }, (CAREER_FLAGS.demotion ? [t('career.rules.keep'), t('career.rules.whatCounts'), t('career.rules.week1'), t('career.rules.week2'), t('career.rules.floor')] : [t('career.rules.whatCounts')]).join(' ')),
+      CAREER_FLAGS.demotion ? h('p', { class: 'cr-note' }, t('career.rules.gameRule')) : null);
   // ranks
   const ids = engine.data.professions.map((p) => p.id);
   const rankRows = ids.map((id) => {
@@ -171,7 +172,7 @@ export function createProfileScreen({ engine, career, profile, today, onBack, on
     topBar(t('profile.title'), { onBack, action: button(t('profile.edit'), { variant: 'text', 'data-action': 'cr-edit', onClick: onEdit }) }),
     h('div', { class: 'ch-scroll cr-scroll' },
       header, sen,
-      h('section', { class: 'cr-sec' }, h('h3', { class: 'cr-h3' }, t('profile.ranksTitle')), h('ul', { class: 'cmp-card cr-ranks' }, rankRows)),
+      h('section', { class: 'cr-sec' }, h('h3', { class: 'cr-h3' }, t('profile.ranksTitle')), h('ul', { class: 'cmp-card cr-ranks' }, rankRows), h('p', { class: 'cr-note', 'data-illustrative': '' }, t('career.pick.illustrative'))),
       h('section', { class: 'cr-sec' }, h('h3', { class: 'cr-h3' }, t('achievement.title'), h('span', { class: 'cr-count' }, t('achievement.countOf', { a: earnedCount, b: list.length }))), grid),
       career.profiles.length > 1 ? button(t('profile.switch'), { variant: 'text', 'data-action': 'cr-switch', onClick: onSwitch }) : null,
       h('p', { class: 'ch-note' }, t('profile.onDevice'))));
@@ -307,4 +308,20 @@ export function openRankUp({ engine, up, win, kid }) {
     haptic(win ? 'win' : 'tap');
     layer.closed.then(() => resolve());
   });
+}
+
+// ---------- the career entry for a device with no profile (v0.5.1) ----------
+/** A short sheet that explains the ladder in plain words and offers the profile form: what the home 'קריירה' chip opens before a profile exists. */
+export function openCareerIntro({ onCreate }) {
+  let layer;
+  const content = h('div', { class: 'sheet cr-sheet', 'data-sheet': 'career-intro' },
+    h('div', { class: 'sheet-head' }, h('h2', { class: 'dialog-title' }, t('career.homeEntry.title')), closeButton(() => layer.close(false))),
+    h('div', { class: 'cr-sheet-body' },
+      h('p', { class: 'cr-body' }, t('career.intro.ladder')),
+      h('p', { class: 'cr-body' }, t('career.intro.how')),
+      h('p', { class: 'cr-body' }, t('career.intro.harder')),
+      h('p', { class: 'cr-note' }, t('profile.onDevice'))),
+    h('div', { class: 'sheet-cta' }, button(t('career.homeEntry.cta'), { variant: 'primary', size: 'lg', 'data-action': 'cr-intro-create', 'data-autofocus': '', onClick: () => { layer.close(true); onCreate(); } })));
+  layer = openLayer(content, { kind: 'sheet', label: t('career.homeEntry.title'), dismissable: true });
+  return layer.closed;
 }

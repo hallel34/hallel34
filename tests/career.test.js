@@ -1,10 +1,10 @@
 // 0.5.0 career store logic (src/career/): weeks, the age guard, XP and ranks, seniority (reset, drop, clock guards), profiles, the device
 // store, finishing a game (verification, achievements) and the 16 achievement conditions.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   createEngine, botStep, playGame, configOf, newMatch, currentState, stateHash, EngineError,
-  AGE_BANDS, MAX_RANK, XP_WIN, XP_LOSS, XP_ACHIEVEMENT, RANK_XP_NEEDED, MAX_PROFILES, CAREER_PROTECTED_AGE, JUNIOR_AGE,
+  AGE_BANDS, MAX_RANK, XP_WIN, XP_LOSS, XP_ROUNDS_OVER, XP_DAILY_WIN, XP_DAILY_FINISH, CAREER_FLAGS, XP_ACHIEVEMENT, RANK_XP_NEEDED, MAX_PROFILES, CAREER_PROTECTED_AGE, JUNIOR_AGE,
 } from '../src/engine/index.js';
 import { dayNumber, addDays, weekDay, weekNumber, weekStartKey, weekEndKey, daysLeftInWeek } from '../src/daily/calendar.js';
 import {
@@ -20,6 +20,9 @@ import { loadCareer, saveCareer, syncActive, addProfile, updateCareer } from '..
 const read = (p) => JSON.parse(readFileSync(new URL(`../src/data/${p}`, import.meta.url), 'utf8'));
 const data = { professions: read('professions.he.json'), cards: read('cards.he.json') };
 const engine = createEngine(data);
+// the seniority rules are kept behind CAREER_FLAGS.demotion (default OFF in the pilot): the existing tests exercise them with it on; the v0.5.1 block below tests it off
+beforeEach(() => { CAREER_FLAGS.demotion = true; });
+afterEach(() => { CAREER_FLAGS.demotion = false; });
 const IDS = data.professions.map((p) => p.id);
 const NO_PROMO = []; // no promotion-week profession: XP is paid at face value
 

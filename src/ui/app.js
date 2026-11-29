@@ -13,7 +13,7 @@ import { createEngine } from '../engine/engine.js';
 import { loadData } from '../data/index.js';
 import { readRaw, writeRaw, remove } from '../services/storage.js';
 import { createMatchStore } from '../services/match-store.js';
-import { createStart, resumeInfo } from './screens/start.js';
+import { createStart, resumeInfo, turnLabel } from './screens/start.js';
 import { needsOverwriteConfirm, isUnreadableNewerSave } from '../services/save-guard.js';
 import { slotOf, SLOT_NORMAL } from '../services/match-store.js';
 import { overwriteSaveSheet } from './overwrite-sheet.js';
@@ -200,7 +200,12 @@ export function createApp(host) {
   // moment keeps the attempt. The outcome is remembered so the screen shown after the pause still celebrates the fresh result.
   const dailyOutcomes = new WeakMap();
   function commitDaily(m) {
-    if (!dailyOutcomes.has(m)) dailyOutcomes.set(m, endDailyGame(currentState(m), () => store.clear(m)));
+    if (!dailyOutcomes.has(m)) {
+      const out = endDailyGame(currentState(m), () => store.clear(m));
+      dailyOutcomes.set(m, out);
+      // v0.5.1: the daily pays career XP (10 won / 5 finished / 0 gave up), once per day, and a completed daily keeps the week. Never blocks the result screen.
+      if (out.fresh && out.entry?.record?.professionId) careerFlow().then((f) => f.afterDaily({ ...out.entry, date: out.entry.record.date }, out.entry.record.professionId)).catch((err) => console.error(err));
+    }
     return dailyOutcomes.get(m);
   }
   function finishDaily(m) {
@@ -339,7 +344,7 @@ export function createApp(host) {
     try { // a malformed or old save must never break the dialog: every part is optional
       const one = currentState(existing);
       details = [t('menu.overwriteMode', { mode: existing.mode === 'full' ? t('menu.modeFull') : t('menu.modeFamily') }),
-        ...(isMultiplayer(existing) ? [resumeInfo(existing)] : [one?.profession?.title, one?.turn > 0 ? t('game.turn', { turn: one.turn }) : null])].filter(Boolean).join(' · ');
+        ...(isMultiplayer(existing) ? [resumeInfo(existing)] : [one?.profession?.title, one?.turn > 0 ? turnLabel(existing) : null])].filter(Boolean).join(' · ');
     } catch (err) { console.warn(err); }
     return overwriteSaveSheet({ details });
   }

@@ -20,15 +20,16 @@ export function endStateVerified(engine, state) {
  * @returns null, or { profile, events, xp, rankUps, newAchievements, record } where `events` are the seniority events settled first
  *   ({ type: 'reset' | 'drop' }), `xp` = { game, achievements, doubled } and `rankUps` = [{ professionId, from, to }]
  */
-export function finishGame({ engine, profile, state, today, professionIds = engine.data.professions.map((p) => p.id), mission = false }) {
-  const record = recordOf(state, { mission });
+export function finishGame({ engine, profile, state, today, professionIds = engine.data.professions.map((p) => p.id), mission = false, roundsOver = false }) {
+  const record = recordOf(state, { mission, roundsOver });
   if (!record || !profile) return null;
-  const gameId = `${state.seed}:${record.professionId}:${record.rank}:${state.turn}:${state.status}`;
+  const gameId = `${state.seed}:${record.professionId}:${record.rank}:${state.turn}:${record.roundsOver ? 'rounds' : state.status}`;
   if (profile.lastGame === gameId) return null; // the same finished game is credited once (a screen shown again never pays twice)
-  if (!endStateVerified(engine, state)) return null;
+  // a rounds-over end is a match-level finish: the player's own state is still 'playing', so there is no end state to replay and no achievement to judge
+  if (!record.roundsOver && !endStateVerified(engine, state)) return null;
   const week = effectiveWeek(profile, today);
   const promo = promoWeekProfession(week, professionIds);
-  const { earned, counters } = evaluateGame({ engine, state, record, profile, promoProfessionId: promo });
+  const { earned, counters } = record.roundsOver ? { earned: [], counters: profile.counters } : evaluateGame({ engine, state, record, profile, promoProfessionId: promo });
   const base = { ...profile, counters };
   const first = awardGame(base, record, { today, earned, professionIds });
   let p = first.profile;

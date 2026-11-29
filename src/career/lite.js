@@ -3,7 +3,7 @@
 import { readJSON } from '../services/storage.js';
 import { weekNumber, weekDay, daysLeftInWeek } from '../daily/calendar.js';
 import { keyedInt } from '../engine/rng.js';
-import { AGE_BANDS, CAREER_PROTECTED_AGE, CAREER_WARN_FROM_WEEKDAY, CAREER_DEADLINE_WEEKDAY, SENIORITY_DROP_AFTER } from '../engine/config.js';
+import { AGE_BANDS, CAREER_PROTECTED_AGE, CAREER_WARN_FROM_WEEKDAY, CAREER_DEADLINE_WEEKDAY, SENIORITY_DROP_AFTER, CAREER_FLAGS } from '../engine/config.js';
 
 /** True when this age band never loses a rank or progress (CAREER_PROTECTED_AGE and younger, or no band at all). */
 export const isProtectedAge = (age) => AGE_BANDS.indexOf(age) <= AGE_BANDS.indexOf(CAREER_PROTECTED_AGE);
@@ -31,6 +31,7 @@ export function chipView(p, today) {
   const cur = weekNumber(today);
   if ((p.lastPlayWeek ?? -1) >= cur) return { state: 'kept' };
   const days = daysLeftInWeek(today, CAREER_DEADLINE_WEEKDAY);
+  if (!CAREER_FLAGS.demotion) return weekDay(today) > CAREER_DEADLINE_WEEKDAY ? { state: 'bonus', days: 1 } : { state: 'open', days }; // pilot: nothing can be lost, so never a warning
   if (p.dropped) return { state: 'open', days }; // a rank drop was applied: nothing more can be lost until a game is finished, so no warning
   // Saturday is a bonus day (owner 2026-11-11): the deadline was Friday, a game finished today still counts, and nobody has to play: a calm state, not a warning
   if (weekDay(today) > CAREER_DEADLINE_WEEKDAY) return { state: 'bonus', days: 1 };

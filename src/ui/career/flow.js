@@ -8,12 +8,12 @@ import { setCoinScale } from '../format.js';
 import { setLearnMode } from '../../learn/context.js';
 import { dayKey } from '../../daily/calendar.js';
 import { currentState } from '../../engine/index.js';
-import { activeProfile, withProfile, removeProfile, setActive, setAge, editProfile, isProtectedAge, recordOf } from '../../career/career.js';
+import { activeProfile, withProfile, removeProfile, setActive, setAge, editProfile, isProtectedAge, recordOf, awardDaily } from '../../career/career.js';
 import { finishGame } from '../../career/finish.js';
 import { loadCareer, saveCareer, syncActive, addProfile, updateCareer } from '../../career/store.js';
 import { setCareerJunior, t } from './copy.js';
 import {
-  createReturnScreen, createProfileScreen, createPicker, openEditSheet, openAchievementSheet, createEndBlock, createCreatePrompt, openRankUp,
+  createReturnScreen, createProfileScreen, createPicker, openEditSheet, openAchievementSheet, createEndBlock, createCreatePrompt, openRankUp, openCareerIntro,
 } from './screens.js';
 
 export function createCareerFlow(ctx) {
@@ -76,7 +76,7 @@ export function createCareerFlow(ctx) {
     await ensureCareerStrings(); // never render the screen before its strings (QA 0.5.0 P1-1: raw keys on a launch with nothing to settle)
     const career = loadCareer();
     const profile = activeProfile(career);
-    if (!profile) { createProfileSheet(() => openProfile()); return; }
+    if (!profile) { openCareerIntro({ onCreate: () => createProfileSheet(() => openProfile()) }); return; }
     speak(profile);
     const screen = createProfileScreen({
       engine, career, profile, today: dayKey(), focusAchievement,
@@ -134,18 +134,20 @@ export function createCareerFlow(ctx) {
   async function afterGame(m) {
     if (!m || m.players.length !== 1 || m.players[0].bot || m.daily || m.mission) return null;
     const state = currentState(m);
-    if (!recordOf(state)) return null;
+    // a short game that ends by its rounds: match 'won' + shortFinish while the player's state is still 'playing' (v0.5.1: it counts, 10 XP, no win)
+    const roundsOver = m.status === 'won' && !!m.shortFinish && state.status === 'playing';
+    if (!recordOf(state, { roundsOver })) return null;
     await ensureCareerStrings();
     const today = dayKey();
     const profile = activeProfile(loadCareer());
-    const win = m.status === 'won';
+    const win = m.status === 'won' && !roundsOver; // a rounds-over end is never celebrated as a win
     if (!profile) {
       setCareerJunior(false);
       const holder = { el: null, run: null };
       const el = createCreatePrompt({
         onCreate: () => createProfileSheet(null, { onCreated: (created) => {
           // the first game counts for the new profile: credit it and swap the prompt for the block
-          const res = finishGame({ engine, profile: created, state, today });
+          const res = finishGame({ engine, profile: created, state, today, roundsOver });
           if (!res) return;
           updateCareer((c) => withProfile(c, res.profile));
           const kid = speak(res.profile, { scale: false });
@@ -158,12 +160,29 @@ export function createCareerFlow(ctx) {
       holder.el = el;
       return { el, run: () => {}, prompt: true };
     }
-    const res = finishGame({ engine, profile, state, today, professionIds });
+    const res = finishGame({ engine, profile, state, today, professionIds, roundsOver });
     if (!res) return null;
     updateCareer((c) => withProfile(c, res.profile));
     const kid = speak(res.profile, { scale: false });
     const block = createEndBlock({ engine, res, before: profile, kid, onAchievement: (a, earnedOn, variant) => openAchievementSheet({ a, earnedOn, variant }) });
     return { el: block.el, res, run: async () => { await block.run(); await showRankUps(res.rankUps, win, kid); } };
+  }
+
+  /**
+   * The daily challenge's XP (v0.5.1): 10 on success, 5 for finishing without success, 0 for a give-up; once per day per profile; a completed daily
+   * also counts as an active week. `entry` = the stored daily result ({ outcome, date, ... }). Resolves { xp, rankUps } or null (no profile / nothing paid).
+   */
+  async function afterDaily(entry, professionId) {
+    const profile = activeProfile(loadCareer());
+    if (!profile || !entry || !professionId) return null;
+    const res = awardDaily(profile, { outcome: entry.outcome, professionId, today: entry.date && /^\d{4}-\d{2}-\d{2}$/.test(entry.date) ? entry.date : dayKey() });
+    if (!res.credited) { if (res.profile !== profile) updateCareer((c) => withProfile(c, res.profile)); return null; }
+    updateCareer((c) => withProfile(c, res.profile));
+    await ensureCareerStrings();
+    const kid = speak(res.profile, { scale: false });
+    toast(t('career.endBlock.toast', { xp: res.xp }), 3500);
+    if (res.rankUps.length) await showRankUps(res.rankUps, false, kid);
+    return { xp: res.xp, rankUps: res.rankUps };
   }
 
   /** A friend-challenge game gives XP and keeps seniority, with one line (no career block on the compare screen). */
@@ -179,5 +198,5 @@ export function createCareerFlow(ctx) {
     toast(t('career.endBlock.toast', { xp: res.xp.game + res.xp.achievements }), 3500);
   }
 
-  return { boot, openProfile, openPicker, afterGame, afterChallenge, ready: ensureCareerStrings };
+  return { boot, openProfile, openPicker, afterGame, afterChallenge, afterDaily, ready: ensureCareerStrings };
 }

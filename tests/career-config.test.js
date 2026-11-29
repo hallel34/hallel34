@@ -9,7 +9,8 @@ const day = (n) => addDays(SUN, n);
 
 async function career(overrides) {
   vi.resetModules();
-  vi.doMock('../src/engine/config.js', async (orig) => ({ ...(await orig()), ...overrides }));
+  // these tests exercise the seniority rules, which the pilot keeps behind CAREER_FLAGS.demotion (default off): switch it on here
+  vi.doMock('../src/engine/config.js', async (orig) => ({ ...(await orig()), CAREER_FLAGS: { demotion: true }, ...overrides }));
   return import('../src/career/career.js');
 }
 afterEach(() => { vi.doUnmock('../src/engine/config.js'); vi.resetModules(); });
