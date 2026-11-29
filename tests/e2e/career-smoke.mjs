@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { weekNumber, addDays } from '../../src/daily/calendar.js';
+import { createEngine, newMatch, playMatch, serialize } from '../../src/engine/index.js';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -237,7 +238,25 @@ async function main() {
   // ================= A. no profile: the promotion in a real game, the prompt, creating the profile credits the game =================
   const ctxA = await newCtx(browser);
   const A = await open(ctxA, { path: '?seed=777', waitFor: '[data-screen="start"]' });
-  check(await A.locator('.career-chip').count() === 0, 'no profile: no career chip on home');
+  const raw = (t) => /\b(career|profile|achievement|promotion|challenge)\.[a-zA-Z]+/.test(t);
+  // v0.5.1: before a profile exists home shows a quiet "קריירה" entry (state none); it opens the intro sheet, whose button creates the profile
+  check(await A.locator('.career-chip').count() === 1 && await A.locator('.career-chip').getAttribute('data-career-state') === 'none', 'no profile: the home shows the career entry (state none)');
+  check((await A.locator('.career-chip-label').innerText()).trim() === 'קריירה' && !raw(await A.locator('.career-chip').innerText()), 'the career entry says "קריירה" and no raw key');
+  {
+    const eb = await A.locator('.career-chip').boundingBox();
+    check(eb.width >= 47.5 && eb.height >= 47.5, `the career entry is a 48px target (${Math.round(eb.width)}x${Math.round(eb.height)})`);
+    await axe(A, 'home with the career entry');
+    await A.locator('.career-chip').click();
+    await A.waitForSelector('[data-sheet="career-intro"]');
+    const introText = await A.locator('[data-sheet="career-intro"]').innerText();
+    check(!raw(introText) && /דרגה/.test(introText) && !/איבד|הפסד|ירד|התאפס/.test(introText), 'the intro sheet explains the ladder, no raw key and no loss word');
+    await layout(A, 'career-intro-360x800');
+    await axe(A, 'career intro sheet');
+    await A.keyboard.press('Escape');
+    await A.waitForTimeout(400);
+    check(await A.locator('[data-sheet="career-intro"]').count() === 0 && await screenOf(A) === 'start', 'closing the intro sheet changes nothing');
+    check((await stored(A, 'career'))?.profiles?.length ? false : true, 'no profile was created by looking at the intro');
+  }
   await layout(A, 'home-no-profile-360x800');
   await startGame(A);
   const endA = await playToEnd(A, { promo: 'promotion-upgrade' });
@@ -304,7 +323,7 @@ async function main() {
   await A.waitForSelector('[data-action="cr-delete-confirm"]');
   await A.locator('[data-action="cr-delete-confirm"]').click();
   await A.waitForSelector('[data-screen="start"]');
-  check((await stored(A, 'career')).profiles.length === 0 && await A.locator('.career-chip').count() === 0, 'deleting the profile removes it and the chip');
+  check((await stored(A, 'career')).profiles.length === 0 && await A.locator('.career-chip').getAttribute('data-career-state') === 'none', 'deleting the profile removes it and the chip');
   check(A.errors.length === 0, `no page errors on A${A.errors.length ? ` ${JSON.stringify(A.errors.slice(0, 3))}` : ''}`);
   await ctxA.close();
 
@@ -382,57 +401,33 @@ async function main() {
   // ================= C. seniority by moving the clock =================
   const adult = career(profile());
   const show = async (label, at, storage, ctx2) => open(ctx2, { at, storage: { career: storage }, waitFor: '[data-screen]' }).then(async (p) => { console.log(`${label}: ${await screenOf(p)}`); return p; });
-  const ctxC = await newCtx(browser);
+  let c; const ctxC = await newCtx(browser);
   // Thursday of the played week: the chip is still green (a game was finished this week)
   let p = await show('same week', dayKeyOf(1), adult, ctxC);
   check(await screenOf(p) === 'start' && await p.locator('.career-chip').getAttribute('data-career-state') === 'kept', 'same week: no return screen, the chip says kept');
   await p.close();
-  // next week, Thursday, no game yet: the warning (3 days) on the chip and the sentence on home (800px tall)
+  // v0.5.1 pilot safety: demotion is OFF. Whatever the clock says, no warning, no reset, no drop, no return screen
+  // next week, Thursday, no game yet: the chip is calm (open), no sentence, no day count
   p = await show('next week, Thursday', dayKeyOf(8), adult, ctxC);
-  check(await p.locator('.career-chip').getAttribute('data-career-state') === 'warn', 'Thursday with no game this week: the chip is in the warning state');
-  check((await p.locator('.career-chip-label').innerText()).includes('יומיים'), `Thursday: the deadline is Friday, so two days (the amber capsule counts them:  (${await p.locator('.career-chip-label').innerText()})`);
-  check(await p.locator('[data-career-warn]').count() === 1, 'the sentence is shown on home at 800px tall');
-  await layout(p, 'home-chip-warn-360x800');
-  await axe(p, 'home with the warning chip');
+  check(await p.locator('.career-chip').getAttribute('data-career-state') === 'open', 'Thursday with no game this week: the chip is open, not a warning');
+  check(!/יומיים|יום אחד|נשארו|אחרון/.test(await p.locator('.career-chip').getAttribute('aria-label')) && await p.locator('[data-career-warn]').count() === 0, 'Thursday: no day count, no warning sentence');
+  await layout(p, 'home-chip-open-360x800');
+  await axe(p, 'home with the open chip');
   await p.close();
   // next week, Monday: open, no warning
   p = await show('next week, Monday', dayKeyOf(5), adult, ctxC);
-  check(await p.locator('.career-chip').getAttribute('data-career-state') === 'open' && await p.locator('[data-career-warn]').count() === 0, 'Monday: no warning yet');
+  check(await p.locator('.career-chip').getAttribute('data-career-state') === 'open' && await p.locator('[data-career-warn]').count() === 0, 'Monday: open, no warning');
   await p.close();
-  // one full week missed: the reset return screen; ranks stay, progress resets
-  p = await show('one week missed', dayKeyOf(14), adult, ctxC);
-  check(await screenOf(p) === 'career-return' && await p.locator('section[data-screen="career-return"]').getAttribute('data-variant') === 'reset', 'one missed week: the return screen, reset variant');
-  let c = await stored(p, 'career');
-  check(c.profiles[0].ranks.teacher.rank === 2 && c.profiles[0].ranks.teacher.xp === 0 && c.profiles[0].ranks.nurse.xp === 0, 'the progress is reset in every profession and the ranks stay');
-  const bodyReset = await p.locator('section[data-screen="career-return"]').innerText();
-  check(!/איבדתם|הפסדתם|נכשלתם|חבל|פספסתם/.test(bodyReset), 'the return screen uses none of the loss words');
-  await layout(p, 'return-reset-360x800');
-  await axe(p, 'return screen (reset)');
-  await p.locator('[data-action="cr-home"]').click();
-  await p.waitForSelector('[data-screen="start"]');
-  await p.close();
-  // two weeks missed: the drop; seen once (a reload shows home)
-  p = await show('two weeks missed', dayKeyOf(21), adult, ctxC);
-  check(await p.locator('section[data-screen="career-return"]').getAttribute('data-variant') === 'drop', 'two missed weeks: the drop variant');
-  c = await stored(p, 'career');
-  check(c.profiles[0].ranks.teacher.rank === 1 && c.profiles[0].ranks.nurse.rank === 0 && c.profiles[0].peak.teacher === 2, 'every profession dropped one rank; the titles reached stay in the history');
-  check(await p.locator('.cr-row').count() === 2, 'the drop list names the professions that changed');
-  await layout(p, 'return-drop-360x800');
-  await axe(p, 'return screen (drop)');
-  await p.reload();
-  await p.waitForSelector('[data-screen]');
-  check(await screenOf(p) === 'start', 'the return screen is shown once: a reload goes home');
-  await p.close();
-  // nine absent weeks: still exactly one drop, and after it the chip never warns, even on a Thursday
-  p = await show('long absence', dayKeyOf(64), adult, ctxC); // a Thursday
-  c = await stored(p, 'career');
-  check(c.profiles[0].ranks.teacher.rank === 1 && c.profiles[0].ranks.nurse.rank === 0 && c.profiles[0].dropped === true, `a long absence drops one rank once (teacher ${c.profiles[0].ranks.teacher.rank}, nurse ${c.profiles[0].ranks.nurse.rank})`);
-  const dropText = await p.locator('section[data-screen="career-return"]').innerText();
-  check(/פעם אחת בלבד/.test(dropText), 'the return screen says the drop happens once');
-  await p.locator('[data-action="cr-home"]').click();
-  await p.waitForSelector('[data-screen="start"]');
-  check(await p.locator('.career-chip').getAttribute('data-career-state') !== 'warn' && await p.locator('[data-career-warn]').count() === 0, 'after a drop the chip does not warn on a Thursday');
-  await p.close();
+  // 1, 2 and 9 weeks away: home straight away, every rank and XP exactly as stored, nothing marked as dropped
+  const before = (await stored(await show('baseline', dayKeyOf(1), adult, ctxC), 'career')).profiles[0];
+  for (const [label, at] of [['one week missed', 14], ['two weeks missed', 21], ['long absence', 64]]) {
+    p = await show(label, dayKeyOf(at), adult, ctxC);
+    check(await screenOf(p) === 'start' && await p.locator('section[data-screen="career-return"]').count() === 0, `${label}: no return screen, straight to home`);
+    c = await stored(p, 'career');
+    check(JSON.stringify(c.profiles[0].ranks) === JSON.stringify(before.ranks) && c.profiles[0].dropped !== true, `${label}: every rank and XP is exactly as it was (nothing reset or dropped)`);
+    check(await p.locator('.career-chip').getAttribute('data-career-state') !== 'warn' && await p.locator('[data-career-warn]').count() === 0, `${label}: the chip does not warn`);
+    await p.close();
+  }
   // a clock moved back restores nothing
   p = await show('clock moved back', dayKeyOf(-14), career(profile({ ranks: { teacher: { rank: 1, xp: 0 } }, lastPlayWeek: W, settledWeek: W + 1 })), ctxC);
   check(await screenOf(p) === 'start' && (await stored(p, 'career')).profiles[0].ranks.teacher.rank === 1, 'a clock moved back: nothing happens and nothing is restored');
@@ -460,11 +455,11 @@ async function main() {
   await p.close();
   await ctxC.close();
 
-  // ================= D0. Friday (the last day for the warning) and Saturday (a calm bonus day): the chip name carries its visible text, at both sizes =================
+  // ================= D0. Friday (no warning any more) and Saturday (a calm bonus day): the chip name carries its visible text, at both sizes =================
   for (const [w, h] of [[360, 800], [320, 568]]) {
     const ctxF = await newCtx(browser, { w, h });
     p = await open(ctxF, { at: dayKeyOf(9), storage: { career: adult }, waitFor: '[data-screen="start"]' }); // a Friday
-    check(await p.locator('.career-chip').getAttribute('data-career-state') === 'warn', `Friday with no game: the chip warns (${w}x${h})`);
+    check(await p.locator('.career-chip').getAttribute('data-career-state') === 'open', `Friday with no game: calm, the chip does not warn (${w}x${h})`);
     const nameFri = await p.locator('.career-chip').getAttribute('aria-label');
     check(nameFri.includes((await p.locator('.career-chip-label').textContent()).trim()), `Friday: the accessible name contains the visible text (${w}x${h}: ${nameFri})`);
     await axe(p, `home with the Friday chip at ${w}x${h}`);
@@ -495,10 +490,8 @@ async function main() {
   await axe(p, 'profile edit sheet 320x568');
   await p.keyboard.press('Escape');
   await p.close();
-  p = await open(ctxS, { at: dayKeyOf(21), storage: { career: adult }, waitFor: '[data-screen="career-return"]' });
-  await layout(p, 'return-drop-320x568');
-  const cta = await p.evaluate(() => { const b = document.querySelector('[data-action="cr-play"]').getBoundingClientRect(); return b.bottom <= innerHeight + 0.5; });
-  check(cta, '320x568: the return screen button stays inside the viewport');
+  p = await open(ctxS, { at: dayKeyOf(21), storage: { career: adult }, waitFor: '[data-screen]' });
+  check(await screenOf(p) === 'start', '320x568: after two weeks away home opens directly (no return screen, demotion is off)');
   await p.close();
   p = await open(ctxS, { storage: { career: career(profile({ ranks: { teacher: { rank: 0, xp: 89 } } })) }, waitFor: '[data-screen="start"]' });
   await p.locator('.mode-card[data-mode="family"]').click();
@@ -512,6 +505,63 @@ async function main() {
   await layout(p, 'pick-sheet-rank-320x568');
   await p.close();
   await ctxS.close();
+
+
+  // ================= E. v0.5.1: a short game that ends in rounds pays 10 XP (flat, not a win) and counts the week =================
+  {
+    const rd = (n) => JSON.parse(readFileSync(new URL(`../../src/data/${n}.he.json`, import.meta.url), 'utf8'));
+    const eng = createEngine({ professions: rd('professions'), cards: rd('cards') });
+    // eleven of twelve rounds already played: the next roll ends the game (the match ends 'won' + shortFinish while the player is still 'playing')
+    const nearEnd = serialize(playMatch(eng, newMatch(eng, { mode: 'family', seed: 7, roundCap: 12, players: [{ professionId: 'teacher' }] }), ['sensible'], 11));
+    const seeded = career(profile({ ranks: { teacher: { rank: 0, xp: 5 } }, peak: { teacher: 0 }, lastPlayWeek: W - 1, settledWeek: W - 2, games: 1, lastGame: null }));
+    const ctxE = await newCtx(browser);
+    const E = await open(ctxE, { at: WED, storage: { career: seeded, save: nearEnd, mode: 'family', ...SKIP_STORY }, waitFor: '[data-screen="start"]' });
+    await E.locator('[data-action="resume"]').click();
+    await E.waitForSelector('[data-screen="board"]');
+    const endE = await playToEnd(E, { budgetMs: 120000 });
+    console.log(`short game end: ${endE.done}`);
+    await E.waitForTimeout(1200);
+    const after = (await stored(E, 'career')).profiles[0];
+    const gained = after.ranks.teacher.xp - 5;
+    check(gained === 10 || gained === 20, `a short game that ends in rounds pays 10 XP (20 in the promotion week): +${gained}`);
+    check(after.lastPlayWeek === W && after.games === 2, 'the week counts as active and the game is counted once');
+    check(after.counters.wins === 1, 'it is not a win: the win counter did not move');
+    check(JSON.stringify(after.achievements) === '{}', 'no achievement was earned by a rounds-over end');
+    await ctxE.close();
+  }
+
+
+  // ================= F. v0.5.1: a completed daily pays 10 XP once; giving up pays nothing and the week stays as it was =================
+  {
+    const xpSum = (pr) => Object.values(pr.ranks).reduce((n, r) => n + r.xp + (r.rank * 1000), 0); // ranks weigh more than any XP, so a rank-up is visible too
+    const seededD = career(profile({ ranks: { teacher: { rank: 0, xp: 5 }, nurse: { rank: 0, xp: 0 } }, peak: { teacher: 0, nurse: 0 }, lastPlayWeek: W - 1, settledWeek: W - 2, games: 1 }));
+    for (const how of ['win', 'giveup']) {
+      const ctxD = await newCtx(browser);
+      const D = await open(ctxD, { at: WED, path: '?debug=1', storage: { career: seededD, ...SKIP_STORY }, waitFor: '[data-screen="start"]' });
+      const b0 = (await stored(D, 'career')).profiles[0];
+      await D.locator('[data-action="daily"]').click();
+      await D.waitForSelector('[data-screen="board"]');
+      if (how === 'win') await D.locator('[data-action="debug-win"]').click();
+      else {
+        await D.locator('[data-action="home"]').dispatchEvent('click');
+        await D.locator('[data-action="daily-giveup"]').dispatchEvent('click');
+        await D.locator('[data-action="giveup-confirm"]').dispatchEvent('click');
+      }
+      await D.waitForSelector('[data-screen="daily"]', { timeout: 20000 });
+      await D.waitForTimeout(1500);
+      const b1 = (await stored(D, 'career')).profiles[0];
+      if (how === 'win') {
+        check(xpSum(b1) - xpSum(b0) === 10, `a completed daily pays 10 XP (+${xpSum(b1) - xpSum(b0)})`);
+        check(b1.lastPlayWeek === W && b1.lastDailyXp === WED, 'the daily counts as an active week and is marked paid for the day');
+        check(b1.games === b0.games, 'it is not a normal game: the games counter did not move');
+        check(JSON.stringify(b1.achievements) === JSON.stringify(b0.achievements), 'no achievement from a daily');
+      } else {
+        check(xpSum(b1) === xpSum(b0) && b1.lastPlayWeek === b0.lastPlayWeek && !b1.lastDailyXp, 'giving up pays nothing and does not make the week active');
+      }
+      check(D.errors.length === 0, `no page errors (daily ${how})`);
+      await ctxD.close();
+    }
+  }
 
   console.log(`page errors: ${[A, B].reduce((n, x) => n + x.errors.length, 0)}`);
   await browser.close();

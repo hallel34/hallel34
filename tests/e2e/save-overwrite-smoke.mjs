@@ -11,6 +11,8 @@ const readData = (name) => JSON.parse(readFileSync(new URL(`../../src/data/${nam
 const engine = createEngine({ professions: readData('professions'), cards: readData('cards') });
 const fullSave = serialize(newMatch(engine, { mode: 'full', seed: 100, players: [{ professionId: 'engineer' }] }));
 const dailySave = serialize(newMatch(engine, { mode: 'family', seed: 101, players: [{ professionId: 'teacher' }], daily: { date: dayKey() } }));
+// v0.5.1 (e): games with some turns played, to compare the number in the dialog / home line with the one on the board
+const playedN = (n, roundCap) => serialize(playMatch(engine, newMatch(engine, { mode: 'family', seed: 7, ...(roundCap ? { roundCap } : {}), players: [{ professionId: 'teacher' }] }), ['sensible'], n));
 const SKIP = { seenIntro: '1', tutorial: JSON.stringify({ storyDone: true, helpOn: false, quizDone: true }) };
 const NO_STORY = { seenIntro: '1', tutorial: JSON.stringify({ storyDone: false, helpOn: false, quizDone: true }) }; // the first-game story has not been seen
 // a finished one-player normal game (a real win) to open the end screen with: the first seed the sensible bot wins
@@ -51,7 +53,7 @@ try {
   await startFamilyTeacher(page);
   await dialog(page).waitFor();
   const text = await dialog(page).innerText();
-  assert.match(text, /יימחק/, 'the dialog says the saved game will be erased');
+  assert.match(text, /תמחק/, 'the dialog says the saved game will be erased');
   assert.ok(text.includes('מלא') && text.includes('מהנדס'), 'it names the saved game (mode and profession)');
   await page.waitForSelector('[data-action="overwrite-keep"]:not([disabled])'); // the buttons are inert for a moment after the sheet appears
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-action')), 'overwrite-keep', 'the safe choice (keep) has the focus');
@@ -155,6 +157,32 @@ try {
   await page.locator('[data-action="overwrite-confirm"]').click();
   await page.waitForSelector('[data-screen="board"]'); assert.notEqual(await ls(page, 'save'), newer);
   console.log('PASS (m) newer-schema save asks'); await ctx.close();
+
+
+  // (n) v0.5.1: the exact Hebrew of the dialog, and the turn in the details is the number the board shows
+  ({ ctx, page } = await open({ save: fullSave, mode: 'full' }));
+  await startFamilyTeacher(page); await dialog(page).waitFor();
+  assert.equal(await dialog(page).locator('.dialog-title').innerText(), 'להחליף את המשחק השמור?');
+  assert.ok((await dialog(page).locator('.dialog-text').innerText()).includes('התחלת משחק חדש תמחק אותו. אי אפשר לשחזר משחק שנמחק.'), 'the sentence about erasing');
+  assert.equal((await page.locator('[data-action="overwrite-confirm"]').innerText()).trim(), 'למחוק ולהתחיל משחק חדש');
+  assert.equal((await page.locator('[data-action="overwrite-keep"]').innerText()).trim(), 'להשאיר את המשחק השמור');
+  console.log('PASS (n) exact dialog strings'); await ctx.close();
+  for (const [label, n, cap, want] of [['short game, one turn played (the board is on round 2)', 1, 12, 'סיבוב 2 מתוך 12'], ['standard game, three turns played', 3, null, 'תור 3']]) {
+    const sv = playedN(n, cap);
+    ({ ctx, page } = await open({ save: sv }));
+    const resumeText = await page.locator('[data-action="resume"]').innerText();
+    assert.ok(resumeText.includes(want), `${label}: the home resume line says "${want}" (${resumeText})`);
+    await startFamilyTeacher(page); await dialog(page).waitFor();
+    assert.ok((await dialog(page).innerText()).includes(want), `${label}: the dialog says "${want}"`);
+    await page.locator('[data-action="overwrite-keep"]').click();
+    await page.waitForSelector('.overwrite-sheet', { state: 'detached' });
+    await page.goto(server.url); await page.waitForSelector('[data-screen="start"]');
+    await page.locator('[data-action="resume"]').click(); await page.waitForSelector('[data-screen="board"]');
+    const hud = (await page.locator('.hud-turn').innerText()).replace(/^[\s·]+/, '').trim();
+    assert.equal(hud, want, `${label}: the board HUD says the same (${hud})`);
+    assert.deepEqual(page.errors, []); await ctx.close();
+  }
+  console.log('PASS (n2) save details and board agree on the turn number');
 
   // (g) cancelling must not mark the first-game story as done (the story would run before the new game; a cancelled start never reaches it)
   ({ ctx, page } = await open({ save: fullSave, mode: 'full', ...NO_STORY }));
