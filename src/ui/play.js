@@ -872,8 +872,12 @@ export function createPlay({ engine, match: initialMatch, nav, store: rawStore, 
    * through the year, Maxi's line on the summary card says what an average deal would have made of it — the gain
    * is the cash times the catalogue's average monthly yield on a down payment, rounded to ₪10.
    */
+  // Quick fix (owner review 2026-12-12): the mirror waited for nothing: on turn 3 it said the cash "did 0" before any deal had
+  // been offered. It now waits until this player has been shown a deal (or owns an asset, e.g. a resumed game).
+  const dealOfferedTo = new Set(); // seat indexes (hot-seat: each player meets their own first deal)
   function attachIdleLine(f) {
     if (f.negative || f.idle) return;
+    if (!dealOfferedTo.has(match.currentIndex) && !(state.assets ?? []).length) return;
     const deals = engine.data.cards.filter((c) => c.deck === 'opportunity' && c.monthlyCashFlow > 0 && c.downPayment > 0);
     if (!deals.length) return;
     const avgYield = deals.reduce((a, c) => a + c.monthlyCashFlow / c.downPayment, 0) / deals.length;
@@ -1290,6 +1294,7 @@ export function createPlay({ engine, match: initialMatch, nav, store: rawStore, 
       first = false;
       let r;
       if (p.kind === 'opportunity') {
+        dealOfferedTo.add(match.currentIndex);
         // v0.4 deal choice: two deals are on the table — first pick which one to examine (or skip both).
         if (p.alt && !p.chosen) {
           const choice = await dealChoiceModal(state);
