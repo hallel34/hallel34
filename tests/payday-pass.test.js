@@ -76,7 +76,7 @@ describe('the board never awaits a payday card mid-path', () => {
   });
   it('the summary cards (crossed paydays first, then a landed one) come after the loop and before the landing caption and card', () => {
     const after = turn.slice(turn.indexOf('// The pawn stands'));
-    const iSummary = after.indexOf('await paydaySummary(f)');
+    const iSummary = after.indexOf('await paydaySummary(f, pick)');
     const iLanding = after.indexOf('await paydayFx(stops.landing.pd)');
     const iCaption = after.indexOf('await landingCaption(');
     const iEvents = after.indexOf('await handleEvents(next)');
@@ -96,5 +96,15 @@ describe('the board never awaits a payday card mid-path', () => {
     const bot = play.slice(play.indexOf('async function runBotTurn'), play.indexOf('async function runBotTurn') + 1500);
     expect(bot).toContain('paydayPassFx(p.pd, p.idx)');
     expect(bot).not.toContain('paydaySummary');
+  });
+  it('quick fix 2026-12-12: the full card opens only when it teaches something; other paydays are the short form', () => {
+    const decide = play.slice(play.indexOf('function decideSummary'), play.indexOf('async function paydaySummary'));
+    expect(decide).toContain('fullSummaries === 0');
+    expect(decide).toContain('f.negative');
+    expect(decide).toContain('!!hint');
+    expect(decide).toContain('f.hasPassive && !passiveSummaryShown');
+    const summary = play.slice(play.indexOf('async function paydaySummary'), play.indexOf('// ---------- turn ----------'));
+    expect(summary).toMatch(/if \(full\) \{[\s\S]*summaryCardGated/);
+    expect(summary).toContain("pushLog(tn('game.logPayday'");
   });
 });

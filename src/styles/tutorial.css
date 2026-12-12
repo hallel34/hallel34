@@ -186,6 +186,13 @@
 .story-simplify { margin: 0; max-inline-size: 312px; font-size: .75rem; line-height: 1.35; color: var(--text-muted); text-align: start; padding: 6px 10px; border-radius: 12px; background: var(--glass-chip); }
 .story-simplify-label { color: var(--text); }
 @media (max-height: 600px) { .story-simplify { font-size: .6875rem; line-height: 1.25; padding: 4px 8px; } }
+.story-more { max-inline-size: 312px; inline-size: 100%; text-align: start; }
+.story-more-btn { display: inline-flex; align-items: center; min-block-size: 48px; padding-inline: 12px; border-radius: 12px; cursor: pointer; color: var(--text); font-weight: var(--fw-medium); list-style: none; }
+.story-more-btn::-webkit-details-marker { display: none; }
+.story-more-btn::after { content: "▾"; margin-inline-start: 6px; font-size: .75rem; color: var(--text-muted); }
+.story-more[open] .story-more-btn::after { content: "▴"; }
+.story-more-body { display: flex; flex-direction: column; gap: 6px; font-size: .8125rem; line-height: 1.35; color: var(--text-muted); }
+.story-more-body p { margin: 0; }
 .story-cta { flex: none; padding-block-start: 4px; }
 .story-cta .btn { inline-size: 100%; min-block-size: var(--tap-min); font-size: 1.1875rem; }
 .story-card .money { white-space: nowrap; }

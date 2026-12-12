@@ -856,7 +856,10 @@ export function createPlay({ engine, match: initialMatch, nav, store: rawStore, 
     // amount on top of a baseline that already includes it (v0.4 hardening of the double-payday display).
     const target = cash.value + f.amount;
     haptic('land'); sound('payday');
-    await paydaySummary(f);
+    const pick = decideSummary(f);
+    if (pick.full) flow.trigger('summary');
+    // the short form adds no float over the dice (B2): the HUD count-up below, the log line and the fox-row chip carry it
+    await paydaySummary(f, pick);
     if (destroyed) return;
     // The summary already shows the full calculation. Animate the cash in its own HUD, not over dice and board text.
     pulse(el.querySelector('.hud-cash'), 1.04);
@@ -878,10 +881,29 @@ export function createPlay({ engine, match: initialMatch, nav, store: rawStore, 
     if (f.cashBefore >= 15000 && gain >= 100) f.idle = { cash: f.cashBefore, gain };
   }
 
-  /** The learning moment of one payday: the itemised card, then its one-line form in the log and the fox-row chip. */
-  async function paydaySummary(f) {
-    attachIdleLine(f);
-    await summaryCardGated({ figures: f, hint: summaryHintFor(f) });
+  /**
+   * Quick fix (owner review 2026-12-12): the payday squares are 3 apart, so almost every roll crossed one and opened the same
+   * itemised card again. The full card now opens only when it teaches something: the first payday of this game view, a payday
+   * that leaves less money (negative), the first payday with passive income, or one that carries a tutorial hint. Every other
+   * payday is the short form: the "+₪X" float, the HUD count-up, the log line and the fox-row chip (a tap opens the equation).
+   */
+  let fullSummaries = 0;
+  let passiveSummaryShown = false;
+  /** { full, hint }: the tutorial hint is claimed here (only while hints are active), and a hint always gets the full card. */
+  function decideSummary(f) {
+    const hint = summaryHintFor(f);
+    const full = !!hint || fullSummaries === 0 || f.negative || f.amount < 0 || (f.hasPassive && !passiveSummaryShown);
+    return { full, hint };
+  }
+
+  /** The learning moment of one payday: the itemised card (when it teaches something), then its one-line form in the log and the fox-row chip. */
+  async function paydaySummary(f, { full, hint } = decideSummary(f)) {
+    if (full) {
+      fullSummaries += 1;
+      if (f.hasPassive) passiveSummaryShown = true;
+      attachIdleLine(f);
+      await summaryCardGated({ figures: f, hint });
+    }
     if (destroyed) return;
     // spec 4.9 (owner approved 2026-10-25): the log / hand-over recap keeps the one-line form; the fox-row chip shows one of three
     // phrasings (turn % 3); a tap opens the stacked equation without overlaying dice.
@@ -952,11 +974,12 @@ export function createPlay({ engine, match: initialMatch, nav, store: rawStore, 
     // The pawn stands on its square: now the summary card of every payday it crossed (already counted into the cash), then the
     // landing payday as before. All of it comes before the landing caption and the square's own card.
     for (const f of crossed) {
-      flow.trigger('summary');
-      await paydaySummary(f);
+      const pick = decideSummary(f);
+      if (pick.full) flow.trigger('summary');
+      await paydaySummary(f, pick);
       if (destroyed) return;
     }
-    if (stops.landing) { flow.trigger('summary'); await paydayFx(stops.landing.pd); }
+    if (stops.landing) await paydayFx(stops.landing.pd);
     if (destroyed) return;
     paintButton('working'); // the dice have stopped; the label now says we are moving on (cards, payday) instead of rolling
     haptic('land'); sound('land');

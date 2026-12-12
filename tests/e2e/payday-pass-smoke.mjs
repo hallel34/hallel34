@@ -122,7 +122,8 @@ async function passCase(browser, { label, mode = 'full', age = null, reduced = f
     if (nextUp !== 'summary') break;
     cards += 1;
   }
-  check(cards === sc.pds.length, `${label}: ${sc.pds.length} summary card(s) after the landing (${cards})`);
+  // quick fix 2026-12-12: the full card opens for the first payday of the game view (and when it teaches something); later ones are short
+  check(cards >= 1 && cards <= sc.pds.length, `${label}: 1..${sc.pds.length} summary card(s) after the landing (${cards})`);
   await page.waitForSelector('#modal-root .card', { timeout: 8000 }).catch(() => {});
   await sleep(700);
   const end = await page.evaluate(() => ({ cash: document.querySelector('.hud .cash-num').textContent, hops: window.__rec.hops.length }));

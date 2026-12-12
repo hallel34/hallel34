@@ -78,19 +78,32 @@ export function storyScreen({ screen, slots, n, total, part = null }) {
     h('div', { class: 'story-halo', 'aria-hidden': 'true' }),
     h('div', { class: 'story-fox' }, foxImg(pose, { height: 150, cls: pose === 'hammock' ? 'sway' : 'bob' })),
     art ? h('img', { class: 'story-art', src: art, alt: '', width: 320, height: 240, decoding: 'async', draggable: 'false' }) : null);
+  const line = (l) => h('p', null, slotsFor ? fillNodes(truthful(l), slotsFor) : l);
+  const footEl = ex?.footnote && !cur ? h('p', { class: 'story-card-foot' }, ex.footnote) : null;
+  const simplifyEl = showSimplify
+    ? h('p', { class: 'story-simplify' }, h('b', { class: 'story-simplify-label' }, `${ui.simplificationLabel}: `), screen.simplification)
+    : null;
+  // Quick fix (owner review 2026-12-12): a screen with a `lead` (the first screen) shows one sentence and the example; the other
+  // lines, the footnote and the 'במשחק זה מפושט' box wait behind 'עוד', so a 9-year-old meets one idea, not four paragraphs.
+  const lead = !parts && Number.isInteger(screen.lead) ? screen.lead : null;
+  const bodyLines = lead != null ? [lines[lead]] : lines;
+  const restLines = lead != null ? lines.filter((_, i) => i !== lead) : [];
+  const more = lead != null && (restLines.length || footEl || simplifyEl)
+    ? h('details', { class: 'story-more', 'data-story-more': '' },
+      h('summary', { class: 'story-more-btn' }, ui.more),
+      h('div', { class: 'story-more-body' }, restLines.map(line), footEl, simplifyEl))
+    : null;
   return h('div', { class: 'story-screen', 'data-story': screen.id, 'data-n': String(n), 'data-total': String(total) },
     stage,
     h('h2', { class: 'story-title', tabindex: '-1' }, screen.title),
-    h('div', { class: 'story-body' }, lines.map((l) => h('p', null, slotsFor ? fillNodes(truthful(l), slotsFor) : l))),
+    h('div', { class: 'story-body' }, bodyLines.map(line)),
     exampleBody || showChain
       ? h('div', { class: 'story-card', 'data-story-card': '' },
         exampleBody ? [h('span', { class: 'story-card-label' }, ui.exampleLabel), h('p', { class: 'story-card-text' }, exampleBody)] : null,
-        ex?.footnote && !cur ? h('p', { class: 'story-card-foot' }, ex.footnote) : null,
+        lead != null ? null : footEl,
         showChain ? chainRow(screen) : null)
       : null,
-    showSimplify
-      ? h('p', { class: 'story-simplify' }, h('b', { class: 'story-simplify-label' }, `${ui.simplificationLabel}: `), screen.simplification)
-      : null,
+    more ?? (lead != null ? null : simplifyEl),
     parts && cur ? h('p', { class: 'story-part-of', 'aria-live': 'polite' }, ui.partOf.replace('{n}', String(part + 1)).replace('{total}', String(parts.length))) : null);
 }
 
