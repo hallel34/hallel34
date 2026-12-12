@@ -169,7 +169,7 @@
 }
 .fox-strip[data-compact="true"] .note { inset-inline-end: 0; }
 .fox-bubble .note-bubble {
-  position: relative; flex: 0 1 auto; max-inline-size: min(100%, 258px); max-block-size: 100%; overflow: auto;
+  position: relative; flex: 0 1 auto; max-inline-size: min(100%, 258px); max-block-size: 100%; overflow-x: hidden; overflow-y: auto;
   display: flex; align-items: flex-start; gap: 4px; margin: 0; padding: 12px 14px; padding-inline-end: 4px; border-radius: 18px;
   background: var(--bubble-bg); border: 1px solid var(--bubble-border); box-shadow: var(--bubble-highlight), 0 8px 18px rgb(0 0 0 / .3);
   color: var(--bubble-text); cursor: pointer;
@@ -603,7 +603,7 @@
 :root[data-flow-pop] .hint-ring { visibility: hidden; }
 /* QA round 14 (restored bubble vs status check): a bubble is capped to its fox row and scrolls inside, never over the status */
 .board-full .fox-strip .note:not(.note-explain) { inset-block: 0; align-items: flex-end; }
-.board-full .fox-strip .note:not(.note-explain) .note-bubble { max-block-size: 100%; overflow: auto; }
+.board-full .fox-strip .note:not(.note-explain) .note-bubble { max-block-size: 100%; overflow-x: hidden; overflow-y: auto; }
 
 /* ==== QA round 15 P1: the "מקסי מסביר" explainer is a full-width panel inside the plaza, above the CTA ====
    While it is open the plaza makes room for it: the top row (flow chip, "?") steps out, the spacers close, and the corner fox
@@ -664,7 +664,7 @@
 .board-full .fox-strip .note-more { min-block-size: 48px; min-inline-size: 56px; padding-inline: 12px; border: 1px solid var(--glass-border); border-radius: 12px; color: var(--text); background: transparent; }
 /* "עוד" opened: the whole text; the die and the top row step out for the room (the status line and the CTA stay); it scrolls if needed */
 .board-full .fox-strip .fox-bubble.note-panel.note-expanded:not(.note-explain) .note-text { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
-.board-full .fox-strip .note-panel.note-expanded .note-bubble { overflow: auto; justify-content: flex-start; }
+.board-full .fox-strip .note-panel.note-expanded .note-bubble { overflow-x: hidden; overflow-y: auto; justify-content: flex-start; }
 .board-full .fox-strip .note-panel.note-expanded .note-main { flex: none; }
 .board-full .board-center:has(.note-expanded) .plaza-die { display: none; }
 @media (max-height: 700px) { .board-full .board-center:has(.note-panel:not(.note-explain)) .dice { --die: 40px; --die-half: 20px; } .board-full .board-center:has(.note-panel:not(.note-explain)) .roll-zone { margin-block-start: -4px; } }
