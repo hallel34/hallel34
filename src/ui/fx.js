@@ -77,9 +77,14 @@ export function animate(el, keyframes, options) {
 export function countUp(from, to, render, duration = cssMs('--dur-countup', 700)) {
   if (!motionOK() || from === to || duration <= 1) { render(to); return Promise.resolve(); }
   return new Promise((resolve) => {
-    const start = performance.now();
+    // The clock starts at the FIRST frame's own timestamp. A rAF timestamp can be earlier than a performance.now() read
+    // just before it (the frame began before the call, and much earlier in a throttled or backgrounded page): with
+    // performance.now() as the start, p went below 0 and the cubic easing threw the shown amount far outside the
+    // from..to range for a frame (e.g. ₪108,373 while ₪9,000 counted down to ₪3,500). p is also clamped to 0..1.
+    let start = null;
     const tick = (now) => {
-      const p = Math.min(1, (now - start) / duration);
+      if (start === null) start = now;
+      const p = Math.min(1, Math.max(0, (now - start) / duration));
       const eased = 1 - (1 - p) ** 3;
       render(Math.round(from + (to - from) * eased));
       if (p < 1) requestAnimationFrame(tick); else resolve();
