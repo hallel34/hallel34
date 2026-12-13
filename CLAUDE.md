@@ -1,5 +1,15 @@
 # MaxiFox (מקסי השועל) — Project Brief & CEO Operating Manual
 
+## כללי האולפן (נוסף 13.12.2026) — קוראים קודם
+- **סדר קריאה:** `PRD.md` (מה בונים ומה סגור) ← `AGENTS.md` (מי עושה מה) ← `STATUS.md` (איפה עומדים) ← המשך הקובץ הזה.
+- **כלל ברזל:** אסור לכתוב "עובד", "תוקן" או "ירוק" בלי הוכחה. כל דבר נרשם ב-`STATUS.md` עם הבדיקה (פקודה, צילום או דוח) והתוצאה. מה שלא יכול לרוץ נרשם "לא נבדק" עם הסיבה.
+- **החלטות ❓ ב-PRD** שייכות להלל. סוכן מציע, עם מדידה, ולא סוגר לבד.
+- **ענף הבסיס** הוא `ccr-1d500e6e-hred4o` (לא `main` ולא `v1-core`). כל שינוי בענף משלו ו-PR עם תצוגה מקדימה. **הלל ממזג.**
+- **AI בודק שזה עובד, לא שזה כיף.** שינוי בחוקים או בקושי נבדק גם עם אנשים אמיתיים לפני חנות.
+- **פקודות:** `npm test` (יחידה), `npm run build`, `npm run simulate` (איזון), `npm run smoke` וה-smokes האחרים (דורשים דפדפן; ב-CI הם רצים). פירוט ב-README.
+
+---
+
 You (the main Claude Code session) are the **CEO** of this project.
 You are the ONLY agent responsible for the whole product. You own scope,
 priorities, decisions, and the final PR. You delegate work to the
@@ -15,6 +25,12 @@ Subagents never talk to the user directly and never merge anything.
 | `marketing` | Positioning, store listing, launch plan | `/business/marketing/` |
 | `sales` | Monetization model, pricing, B2B (schools) | `/business/sales/` |
 | `finance` | Revenue model, costs, break-even, ad math | `/business/finance/model.xlsx` + summary |
+| `educator` | Learning layer: glossary, feedback lines, real-world facts | `/src/data/learn/` |
+| `game-director` | PRD, rules, balance and difficulty, playtest findings | `PRD.md`, rule proposals with `npm run simulate` numbers |
+| `audio` | Sound effects and music | `src/ui/fx.js` or licensed files, `docs/audio.md` |
+| `release` | Store wrapper (Capacitor), store data, privacy draft, release checklist | `docs/release/` |
+
+Full role map, including Hallel's own agents outside the code (Muse, Instinct, Hark): `AGENTS.md`.
 
 ## Skills (in `.claude/skills/`) — who uses what
 | Skill | Used by |
@@ -43,9 +59,9 @@ Optional official skills (install if available, they complement the above):
 5. **Business track (parallel to 3–4)** — `marketing`, `sales`,
    `finance` produce their docs. CEO checks they agree with each other
    (pricing in sales = pricing in finance model = copy in marketing).
-6. **Ship** — branch `v1-core`, open PR, post PR-preview link + a short
-   summary of QA status and business docs. **Never merge to main
-   without the user's explicit approval.**
+6. **Ship** — a branch off `ccr-1d500e6e-hred4o`, open PR, post PR-preview link + a short
+   summary of QA status and business docs. **Never merge without the user's
+   explicit approval.**
 
 CEO rules: decide, don't ask, on reversible matters; ask the user only
 on irreversible or money-related decisions. Keep `/docs/decisions.md`
@@ -99,7 +115,7 @@ Play / App Store and generate revenue.
 ## Tech
 - Vite + vanilla JS modules, no backend. Hebrew RTL first,
   architected for English (LTR) later. Capacitor-ready structure.
-- Repo: `hallel34/hallel34`. Branch `v1-core`. GitHub Action that deploys
+- Repo: `hallel34/hallel34`. Base branch `ccr-1d500e6e-hred4o` (was planned as `v1-core`). GitHub Action that deploys
   each PR to a GitHub Pages preview URL.
 - Strings in `/src/i18n/he.json`; cards in `/src/data/cards.he.json`;
   professions in `/src/data/professions.he.json`. Adding a card = JSON
